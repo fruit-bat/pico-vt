@@ -246,3 +246,6 @@ make test
 
 They also run on GitHub for every push and pull request. Each suite can still be built and run on its
 own with its script in `src` (e.g. `cd src && ./vt_term_test.sh`).
+
+## Licence
+MIT, see [LICENSE](LICENSE).
