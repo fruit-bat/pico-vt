@@ -165,6 +165,24 @@ void vt_term_alt_set(
     t->wrap = false;
 }
 
+void vt_term_set_scrollback(
+    vt_term_t* t, // The terminal
+    vt_term_scrollback_t scrollback, // NULL for none
+    void* ctx     // Passed to scrollback
+) {
+    t->scrollback = scrollback;
+    t->scrollback_ctx = ctx;
+}
+
+// Give the top n rows, which are about to go, to the scrollback
+static void vt_term_keep_lines(
+    vt_term_t* t, // The terminal
+    vt_coord_t n  // Number of rows
+) {
+    if (!t->scrollback || t->alt_active) return;
+    for (vt_coord_t i = 0; i < n; ++i) t->scrollback(t->scrollback_ctx, t->rp[i], t->w);
+}
+
 void vt_term_alt_init(
     vt_term_t* t,   // The terminal
     vt_cell_t* grid // Cell grid for the alternate screen
@@ -254,7 +272,9 @@ void vt_term_init_cap(
     t->w = MAX(MIN(w, t->cw), 1); // Terminal width
     t->h = MAX(MIN(h, t->ch), 1); // Terminal height
 
-    // No alternate screen until one is provided
+    // No scrollback or alternate screen until one is provided
+    t->scrollback = NULL;
+    t->scrollback_ctx = NULL;
     t->alt = false;
     t->alt_active = false;
 
@@ -299,6 +319,7 @@ void vt_term_resize(
     // rows scrolled off the top go below the bottom, out of view.
     if (t->r >= h) {
         const vt_coord_t k = t->r - h + 1;
+        vt_term_keep_lines(t, k);
         vt_cell_t *tmp[VT_SCREEN_MAX_ROWS];
         for (vt_coord_t i = 0; i < k; ++i) tmp[i] = t->rp[i];
         for (vt_coord_t i = k; i < oh; ++i) t->rp[i - k] = t->rp[i];
@@ -357,7 +378,8 @@ void vt_term_cursor_set_row(
     }
 }
 
-void vt_term_scroll_up(
+// Scroll up without keeping the lines that go
+static void vt_term_remove_lines(
     vt_term_t *t,  // The terminal
     vt_coord_t rs, // The start row
     vt_coord_t n   // Number of rows to scroll
@@ -397,6 +419,15 @@ void vt_term_scroll_up(
         // Clear the lines that have been moved to the bottom
         vt_term_clear_lines(t, rs + h - n, n);
     }
+}
+
+void vt_term_scroll_up(
+    vt_term_t *t,  // The terminal
+    vt_coord_t rs, // The start row
+    vt_coord_t n   // Number of rows to scroll
+) {
+    if (rs == 0) vt_term_keep_lines(t, MIN(n, t->mb + 1));
+    vt_term_remove_lines(t, rs, n);
 }
 
 void vt_term_scroll_down(
@@ -474,7 +505,8 @@ void vt_term_erase_in_display(
         break;
     case 3:
         // Erase the entire screen (default range is already set)
-        // Also erase and scrollback lines (not implemented at present)
+        // Also erase the scrollback
+        if (t->scrollback) t->scrollback(t->scrollback_ctx, NULL, 0);
         break;
     default:
         // Invalid parameter, do nothing
@@ -561,7 +593,7 @@ void vt_term_delete_lines(
 )
 {
     if (!vt_term_line_edit_start(t)) return;
-    vt_term_scroll_up(t, t->r, n > t->h ? t->h : n);
+    vt_term_remove_lines(t, t->r, n > t->h ? t->h : n);
 }
 /**
  * @brief Erases part or all of the current line in the terminal based on the specified mode.

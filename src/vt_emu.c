@@ -85,6 +85,14 @@ void vt_emu_set_alt_grid(
     vt_term_alt_init(&e->term, grid);
 }
 
+void vt_emu_set_scrollback(
+    vt_emu_t *e,
+    vt_term_scrollback_t scrollback,
+    void* ctx
+) {
+    vt_term_set_scrollback(&e->term, scrollback, ctx);
+}
+
 // Write a non-ASCII code point, taking its width into account
 static void vt_emu_put_cp(
     vt_emu_t *e,

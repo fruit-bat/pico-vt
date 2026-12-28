@@ -122,6 +122,22 @@ Switching swaps the row pointers, so `term.rp` is always the screen in use and t
 changes. Without an alternate grid the switch is ignored (the screen is not cleared) but the cursor is
 still saved and restored.
 
+### Scrollback
+
+Lines that scroll off the top are lost, unless something keeps them:
+
+```C
+static void keep_line(void* ctx, const vt_cell_t* cells, vt_coord_t w) {
+    if (cells) { /* copy the w cells */ }
+    else { /* the host has asked for the scrollback to be erased (ESC [ 3 J) */ }
+}
+
+vt_emu_set_scrollback(&vt_emu, keep_line, NULL);
+```
+
+As xterm, that is lines scrolled off by output, by `ESC [ n S` or by shrinking, but not lines that are
+deleted or cleared, lines from a scroll region that isn't at the top, or any on the alternate screen.
+
 ### Resizing
 
 To change the size at run time, give the terminal a grid for the most it could be (its capacity) and

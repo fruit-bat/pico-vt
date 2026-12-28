@@ -61,6 +61,15 @@ extern "C"
 // w, h and rp while a resize is under way may show one odd frame but never
 // reads outside the grid (it should clamp to the capacity it allocated).
 
+// Called with each line that scrolls off the top of the screen, for keeping a
+// scrollback. The cells are only valid during the call. With cells NULL (and
+// w 0) the host asks for the scrollback to be erased.
+typedef void (*vt_term_scrollback_t)(
+    void* ctx,              // The context passed to vt_term_set_scrollback()
+    const vt_cell_t* cells, // The line
+    vt_coord_t w            // Its number of cells, the terminal's width
+);
+
 typedef struct
 {
     vt_coord_t w; // Terminal width in characters
@@ -82,6 +91,8 @@ typedef struct
     vt_cell_t* alt_rp[VT_SCREEN_MAX_ROWS]; // Row pointers of the screen not in use
     bool alt;        // An alternate screen has been provided
     bool alt_active; // The alternate screen is in use
+    vt_term_scrollback_t scrollback; // NULL if there is none
+    void* scrollback_ctx;
 
 } vt_term_t;
 
@@ -129,7 +140,8 @@ void vt_term_init_cap(
 // Change the size, within the capacity (and at least 1 x 1), as xterm:
 // - Text is not reflowed. Shrinking hides cells, growing shows blank ones.
 // - If the cursor would be below the new bottom, the active screen scrolls up
-//   to keep the cursor's line in view (lines leaving the top are lost).
+//   to keep the cursor's line in view (lines leaving the top go to the
+//   scrollback, if there is one).
 // - The scroll region is reset to the whole screen, the cursor (and saved
 //   cursor) are kept on the screen and a pending wrap is cancelled.
 void vt_term_resize(
@@ -150,6 +162,16 @@ void vt_term_alt_init(
     vt_cell_t* grid // Cell grid for the alternate screen
 );
 
+// Set what is given the lines that scroll off the top of the normal screen
+// (reset does not change this). As xterm, these are lines scrolled by output or
+// SU when the top margin is the top of the screen, or by a resize, but not
+// deleted (DL) or cleared (ED) lines, nor any on the alternate screen.
+void vt_term_set_scrollback(
+    vt_term_t* t, // The terminal
+    vt_term_scrollback_t scrollback, // NULL for none (the default)
+    void* ctx     // Passed to scrollback
+);
+
 // Switch to the alternate (true) or normal (false) screen. Does nothing
 // without an alternate screen.
 void vt_term_alt_set(
@@ -165,6 +187,7 @@ void vt_term_restore_cursor(
     vt_term_t* t  // The terminal
 );
 
+// Lines scrolled up from row 0 go to the scrollback
 void vt_term_scroll_up(
     vt_term_t *t,  // The terminal
     vt_coord_t rs, // The start row
@@ -245,6 +268,7 @@ void vt_term_next_line_up(
 // n = 0: Erase from cursor to end of screen (including cursor position).
 // n = 1: Erase from start of screen to cursor (including cursor position).
 // n = 2: Erase entire screen.
+// n = 3: Erase entire screen and the scrollback.
 void vt_term_erase_in_display(
     vt_term_t *t, // The terminal
     uint32_t p0   // Parameter to specify the erase mode (0, 1, 2)

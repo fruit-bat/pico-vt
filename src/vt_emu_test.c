@@ -1213,6 +1213,67 @@ void test_resize() {
     assert(t->c == 9);
 }
 
+static char sb_buf[64];
+static uint32_t sb_len;
+
+// Notes the first character of each line, or X for erasing
+static void capture_scrollback(void* ctx, const vt_cell_t* cells, vt_coord_t w) {
+    assert(ctx == sb_buf);
+    assert(sb_len + 1 < sizeof(sb_buf));
+    assert(cells ? w > 0 : w == 0);
+    sb_buf[sb_len++] = cells ? (char)vt_cell_get_char(cells[0]) : 'X';
+    sb_buf[sb_len] = 0;
+}
+
+static void check_scrollback(vt_emu_t* e, const char* send, const char* expect) {
+    sb_len = 0;
+    sb_buf[0] = 0;
+    vt_emu_put_str(e, (vt_char_t*)send);
+    if (strcmp(sb_buf, expect)) printf("expected \"%s\", got \"%s\"\n", expect, sb_buf);
+    assert(!strcmp(sb_buf, expect));
+}
+
+void test_scrollback() {
+    static vt_cell_t grid[6][10], alt[6][10];
+    vt_emu_t em;
+    vt_emu_t* const e = &em;
+    vt_emu_init_cap(e, (vt_cell_t*)grid, 10, 6, 10, 4);
+    vt_emu_set_alt_grid(e, (vt_cell_t*)alt);
+    // None by default
+    vt_emu_put_str(e, (vt_char_t*)"1\r\n2\r\n3\r\n4\r\n5\033c");
+    vt_emu_set_scrollback(e, capture_scrollback, sb_buf);
+
+    // Output, in order, by new line, index and wrapping
+    check_scrollback(e, "a\r\nb\r\nc\r\nd", "");
+    check_scrollback(e, "\r\ne\r\nf", "ab");
+    check_scrollback(e, "\033D", "c");
+    check_scrollback(e, "\rg234567890", "");
+    check_scrollback(e, "h", "d");
+    // The screen has e, f, g, h. SU, by more than there is too
+    check_scrollback(e, "\033[2S", "ef");
+    check_scrollback(e, "\033[H\033[2Ja\r\nb\r\nc\r\nd\033[9S", "abcd");
+    // Not deleted or cleared lines, or scrolling down
+    check_scrollback(e, "\033[Ha\r\nb\r\nc\r\nd\033[H\033[2M\033[T\033M\033[2J", "");
+    // Only a region at the top
+    check_scrollback(e, "\033[Ha\r\nb\r\nc\r\nd\033[2;4r\033[4;1H\n\n", "");
+    check_scrollback(e, "\033[r\033[Ha\r\nb\r\nc\r\nd\033[1;2r\033[2;1H\n", "a");
+    check_scrollback(e, "\033[r", "");
+    // Not the alternate screen
+    check_scrollback(e, "\033[?1049h1\r\n2\r\n3\r\n4\r\n5\033[?1049l", "");
+    // Erased by the host
+    check_scrollback(e, "\033[3J", "X");
+    // Not changed by a reset
+    check_scrollback(e, "\033ca\r\nb\r\nc\r\nd\r\ne", "a");
+
+    // Shrinking, only as far as keeps the cursor in view
+    sb_len = 0;
+    vt_emu_resize(e, 10, 2);
+    assert(!strcmp(sb_buf, "bc"));
+    vt_emu_resize(e, 10, 4);
+    vt_emu_resize(e, 10, 3);
+    assert(!strcmp(sb_buf, "bc"));
+}
+
 int main() {
 
     const vt_coord_t w = 20;
@@ -1242,6 +1303,7 @@ int main() {
     test_repeat_character(&e);
     test_horizontal_tabs(&e);
     test_resize();
+    test_scrollback();
     // test_stdin(&e);
 
     printf("All OK\n");

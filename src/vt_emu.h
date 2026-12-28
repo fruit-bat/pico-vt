@@ -140,6 +140,15 @@ void vt_emu_set_alt_grid(
     vt_cell_t* grid
 );
 
+// Set what is given the lines that scroll off the top (see
+// vt_term_set_scrollback). Without one (NULL, the default) they are lost. Reset
+// does not change this.
+void vt_emu_set_scrollback(
+    vt_emu_t *e,
+    vt_term_scrollback_t scrollback, // NULL for none
+    void* ctx                        // Passed to scrollback
+);
+
 // Set where replies to the host go (reset does not change this)
 void vt_emu_set_reply(
     vt_emu_t *e,
