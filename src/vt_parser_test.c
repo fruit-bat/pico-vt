@@ -229,10 +229,25 @@ int main() {
     // ESC _	0x9F	APC	Application Program Command
     assert(vt_parser_put_str(&p, (vt_char_t*)"\033N")->n == VT_A_SS2);
     assert(vt_parser_put_str(&p, (vt_char_t*)"\033O")->n == VT_A_SS3);
-    assert(vt_parser_put_str(&p, (vt_char_t*)"\033P")->n == VT_A_DCS);
-    assert(vt_parser_put_str(&p, (vt_char_t*)"\033X")->n == VT_A_SOS);
-    assert(vt_parser_put_str(&p, (vt_char_t*)"\033^")->n == VT_A_PM);
-    assert(vt_parser_put_str(&p, (vt_char_t*)"\033_")->n == VT_A_APC);
+    // The strings are ignored, up to ST (ESC \), as is a window title from screen or tmux (ESC k)
+    const char* const strings[] = { "\033Pabc", "\033Xabc", "\033^abc", "\033_abc", "\033kabc" };
+    for (uint32_t i = 0; i < 5; ++i) {
+        vt_parser_put_str(&p, (vt_char_t*)strings[i]);
+        assert(!vt_parser_in_ground(&p));
+        assert(vt_parser_put_str(&p, (vt_char_t*)"\007\033\\")->n == VT_A_NONE);
+        assert(vt_parser_in_ground(&p));
+        assert(vt_parser_put_ch(&p, 'x')->n == VT_A_CHAR);
+    }
+    // CAN abandons one
+    assert(vt_parser_put_str(&p, (vt_char_t*)"\033Pabc\030")->n == VT_A_NONE);
+    assert(vt_parser_in_ground(&p));
+
+    // Unsupported sequences are ignored, all of each
+    const char* const ignored[] = { "\033[2 q", "\033[!p", "\033[?1$p", "\033[4:3m", "\033[38:2::1:2:3;1m", "\033%G", "\033#8", "\033*B", "\033 F" };
+    for (uint32_t i = 0; i < 9; ++i) {
+        assert(vt_parser_put_str(&p, (vt_char_t*)ignored[i])->n == VT_A_NONE);
+        assert(vt_parser_in_ground(&p));
+    }
 
     // CSI codes
     //

@@ -173,6 +173,7 @@ Modes are set by the host with SM/RM (`ESC [ n h` / `ESC [ n l`) or directly wit
 | `VT_TERM_MODE_AUTOWRAP` | `?7` | on | Wrap at the right margin (DECAWM) |
 | `VT_TERM_MODE_ORIGIN` | `?6` | off | Cursor rows relative to the scroll region (DECOM) |
 | `VT_TERM_MODE_CURSOR` | `?25` | on | Cursor visible (DECTCEM), for the renderer |
+| `VT_TERM_MODE_APP_CURSOR` | `?1` | off | Cursor keys send `ESC O A` rather than `ESC [ A` (DECCKM), for the keyboard |
 | `VT_TERM_MODE_INSERT` | `4` | off | Insert rather than overwrite characters (IRM) |
 | `VT_TERM_MODE_LNM` | `20` | off | LF, VT and FF also return to column 0 (LNM) |
 
@@ -190,12 +191,13 @@ The alternate screen modes `?47`, `?1047`, `?1048` and `?1049` are also supporte
 | Scrolling | DECSTBM `r`, SU `S`, SD `T` |
 | Tabs | CHT `I`, CBT `Z`, TBC `g` |
 | Attributes | SGR `m`: styles 0-9 and 22-29, colours 30-37/39, 40-47/49, 90-97, 100-107, `38;5;n`, `48;5;n`, `38;2;r;g;b`, `48;2;r;g;b` |
-| Modes | SM/RM `h` `l`: `4`, `20`, `?6`, `?7`, `?25`, `?47`, `?1047`, `?1048`, `?1049`, `?2048` |
+| Modes | SM/RM `h` `l`: `4`, `20`, `?1`, `?6`, `?7`, `?25`, `?47`, `?1047`, `?1048`, `?1049`, `?2048` |
 | Window | XTWINOPS `t`: `8` resize request, `14` `16` `18` `19` size reports |
 | Reports | DA `c`, DSR `5n` and `6n`, OSC `10;?` and `11;?` (default foreground and background colours) |
 
 Other OSC strings (e.g. window titles) are consumed and ignored; they can end with BEL, `ESC \` or ST. Unsupported private sequences (`ESC [ ? ...`,
-`ESC [ > ...`) are ignored. As xterm, C0 controls within a sequence are executed without interrupting it,
+`ESC [ > ...`) are ignored, as are sequences
+with intermediate characters or sub-parameters (e.g. `ESC [ 2 SP q`, `ESC [ 4:3 m`) and DCS, SOS, PM, APC and `ESC k` strings, up to `ESC \`. As xterm, C0 controls within a sequence are executed without interrupting it,
 CAN and SUB abandon it and ESC starts a new one.
 
 ## Desktop harness

@@ -526,6 +526,7 @@ static void vt_emu_set_modes(
         if (p->prefix == '?') {
             // DEC private modes
             switch (p->params[i]) {
+                case 1: mode = VT_TERM_MODE_APP_CURSOR; break; // DECCKM
                 case 6: mode = VT_TERM_MODE_ORIGIN; break;   // DECOM
                 case 7: mode = VT_TERM_MODE_AUTOWRAP; break; // DECAWM
                 case 25: mode = VT_TERM_MODE_CURSOR; break;  // DECTCEM

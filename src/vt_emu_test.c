@@ -599,6 +599,22 @@ void test_modes(vt_emu_t* e) {
     vt_emu_put_str(e, (vt_char_t*)"\033[?25h");
     assert(vt_term_mode_get(t, VT_TERM_MODE_CURSOR));
 
+    // DECCKM: application cursor keys, off by default and after a reset
+    assert(!vt_term_mode_get(t, VT_TERM_MODE_APP_CURSOR));
+    vt_emu_put_str(e, (vt_char_t*)"\033[1h");
+    assert(!vt_term_mode_get(t, VT_TERM_MODE_APP_CURSOR));
+    vt_emu_put_str(e, (vt_char_t*)"\033[?1h\033=");
+    assert(vt_term_mode_get(t, VT_TERM_MODE_APP_CURSOR));
+    vt_emu_put_str(e, (vt_char_t*)"\033[?1l\033>");
+    assert(t->flags == VT_TERM_MODES_DEFAULT);
+    vt_emu_put_str(e, (vt_char_t*)"\033[?1h\033c");
+    assert(t->flags == VT_TERM_MODES_DEFAULT);
+
+    // What isn't supported leaves nothing on the screen
+    vt_emu_put_str(e, (vt_char_t*)"a\033=\033>\033[2 q\033[?2004h\033[4:3m\033P+q544e\033\\\033kt\033\\\033%Gb");
+    check_grid_row(t, 0, "ab                  ");
+    vt_emu_put_str(e, (vt_char_t*)"\033c");
+
     // IRM: insert rather than overwrite
     vt_emu_reset(e);
     vt_emu_put_str(e, (vt_char_t*)"abcd\r\033[4hxy\033[4lz");

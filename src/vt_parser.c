@@ -36,6 +36,8 @@ typedef enum {
     VT_M_NP_LOW  = -2,   // A non printing char (below 0x20 ' ')
     VT_M_DIGIT   = -3,   // A digit 0-9
     VT_M_ANY     = -4,   // Any char
+    VT_M_INTER   = -5,   // An intermediate character, 0x20-0x2F
+    VT_M_FINAL   = -6,   // A CSI sequence's final character, 0x40-0x7E
     VT_M_C0_NULL = 0x00, // Null
     VT_M_C0_ENQ  = 0x05, // Enquiry
     VT_M_C0_BEL  = 0x07, // Bell
@@ -97,6 +99,10 @@ typedef enum {
     VT_G_ESC_OB,
     VT_G_ESC_CB,
     VT_G_OSC_ESC,
+    VT_G_STR,
+    VT_G_STR_ESC,
+    VT_G_ESC_SKIP,
+    VT_G_CSI_SKIP,
 } vt_g_t;
 
 const vt_state_t vt_states_ground[] = {
@@ -141,14 +147,16 @@ const vt_state_t vt_states_esc[] = {
     {'c',          VT_A_RIS,          VT_F_FINAL},   // ESC c
     {'N',          VT_A_SS2,          VT_F_FINAL},   // ESC N
     {'O',          VT_A_SS3,          VT_F_FINAL},   // ESC O
-    {'P',          VT_A_DCS,          VT_F_FINAL},   // ESC P
-    {'X',          VT_A_SOS,          VT_F_FINAL},   // ESC X
-    {'^',          VT_A_PM,           VT_F_FINAL},   // ESC ^
-    {'_',          VT_A_APC,          VT_F_FINAL},   // ESC _
+    {'P',          VT_G_STR,          VT_F_NEXT_CH},   // ESC P
+    {'X',          VT_G_STR,          VT_F_NEXT_CH},   // ESC X
+    {'^',          VT_G_STR,           VT_F_NEXT_CH},   // ESC ^
+    {'_',          VT_G_STR,          VT_F_NEXT_CH},   // ESC _
     {'7',          VT_A_SAVE_CUR,     VT_F_FINAL},   // ESC 7
     {'8',          VT_A_RESTORE_CUR,  VT_F_FINAL},   // ESC 8
     {'(',          VT_G_ESC_OB,       VT_F_NEXT_CH}, // ESC (
     {')',          VT_G_ESC_CB,       VT_F_NEXT_CH}, // ESC )
+    {'k',          VT_G_STR,          VT_F_NEXT_CH}, // ESC k (screen and tmux window title)
+    {VT_M_INTER,   VT_G_ESC_SKIP,     VT_F_NEXT_CH}, // Others, e.g. ESC % G, are ignored
 };
 const vt_state_t vt_states_csi[] = {
     {'s',          VT_A_SAVE_CUR,     VT_F_FINAL},   // ESC [s
@@ -159,11 +167,14 @@ const vt_state_t vt_states_csi[] = {
     {'<',          VT_G_CSI,          VT_F_COL_PFX|VT_F_NEXT_CH}, // ESC [<
     {VT_M_DIGIT,   VT_G_CSI_P,        VT_F_NXT_P|VT_F_COL_P|VT_F_NEXT_CH}, // ESC [0-9
     {';',          VT_G_CSI_P,        VT_F_NXT_P},
+    {VT_M_INTER,   VT_G_CSI_SKIP,     VT_F_NEXT_CH}, // ESC [! etc.
     {VT_M_CHAR,    VT_G_CSI_F,        VT_F_NONE},    // ESC [c
 };
 const vt_state_t vt_states_csi_p[] = {
     {VT_M_DIGIT,   VT_G_CSI_P,        VT_F_COL_P|VT_F_NEXT_CH}, // Collect param digits
     {';',          VT_G_CSI_P,        VT_F_NXT_P|VT_F_NEXT_CH}, // Next param
+    {VT_M_INTER,   VT_G_CSI_SKIP,     VT_F_NEXT_CH}, // e.g. ESC [n q     - Cursor shape
+    {':',          VT_G_CSI_SKIP,     VT_F_NEXT_CH}, // e.g. ESC [4:3m    - Sub-parameters
     {VT_M_CHAR,    VT_G_CSI_F,        VT_F_NONE}, // ESC [0-9;s
 };
 const vt_state_t vt_states_csi_f[] = {
@@ -238,6 +249,25 @@ const vt_state_t vt_states_osc_d[] = {
 const vt_state_t vt_states_osc_esc[] = {
     {'\\',         VT_A_OSC,          VT_F_FINAL}, // ESC \ (ST) ends the OSC; anything else abandons it
 };
+// Strings that are ignored (DCS, SOS, PM, APC and titles): up to ST
+const vt_state_t vt_states_str[] = {
+    {VT_M_C0_ESC,  VT_G_STR_ESC,      VT_F_NEXT_CH},
+    {VT_M_C0_CAN,  VT_A_NONE,         VT_F_FINAL}, // Abandoned
+    {VT_M_C0_SUB,  VT_A_NONE,         VT_F_FINAL},
+    {VT_M_ANY,     VT_G_STR,          VT_F_NEXT_CH},
+};
+const vt_state_t vt_states_str_esc[] = {
+    {'\\',         VT_A_NONE,         VT_F_FINAL}, // ESC \ (ST) ends the string; anything else abandons it
+};
+// Sequences that are not supported: skipped up to and including the final character
+const vt_state_t vt_states_esc_skip[] = {
+    {VT_M_INTER,   VT_G_ESC_SKIP,     VT_F_NEXT_CH},
+    {VT_M_CHAR,    VT_A_NONE,         VT_F_FINAL},
+};
+const vt_state_t vt_states_csi_skip[] = {
+    {VT_M_FINAL,   VT_A_NONE,         VT_F_FINAL},
+    {VT_M_CHAR,    VT_G_CSI_SKIP,     VT_F_NEXT_CH},
+};
 const vt_state_t vt_states_esc_ob[] = { // ESC(
     {'0',          VT_A_DEC_SP_ON,    VT_F_FINAL}, // Turn on DEC special graphics (box drawing)
     {'A',          VT_A_DEC_SP_OFF,   VT_F_FINAL}, // Turn off DEC special graphics (box drawing)
@@ -276,6 +306,10 @@ const vt_state_t* vt_state_grp[] = {
     STATE_PTR(vt_states_esc_ob),
     STATE_PTR(vt_states_esc_cb),
     STATE_PTR(vt_states_osc_esc),
+    STATE_PTR(vt_states_str),
+    STATE_PTR(vt_states_str_esc),
+    STATE_PTR(vt_states_esc_skip),
+    STATE_PTR(vt_states_csi_skip),
 };
 
 #define COUNT_ARR(X) ((sizeof (X))/(sizeof (X)[0]))
@@ -301,6 +335,10 @@ const uint8_t vt_state_grp_len[] = {
     COUNT_ARR(vt_states_esc_ob),
     COUNT_ARR(vt_states_esc_cb),
     COUNT_ARR(vt_states_osc_esc),
+    COUNT_ARR(vt_states_str),
+    COUNT_ARR(vt_states_str_esc),
+    COUNT_ARR(vt_states_esc_skip),
+    COUNT_ARR(vt_states_csi_skip),
 };
 
 void vt_parser_reset(vt_parser_t *p) {
@@ -325,6 +363,8 @@ bool vt_parser_match_ch(vt_match_t m, vt_char_t ch) {
             case VT_M_CHAR:     return ch >= 0x20 && ch != 0x7F;
             case VT_M_NP_LOW:   return ch < 0x20;
             case VT_M_DIGIT:    return ch >= '0' && ch <= '9';
+            case VT_M_INTER:    return ch >= 0x20 && ch <= 0x2F;
+            case VT_M_FINAL:    return ch >= 0x40 && ch <= 0x7E;
             default:            return 0;
         }
     }
@@ -337,7 +377,7 @@ bool vt_parser_match_ch(vt_match_t m, vt_char_t ch) {
 // are executed without disturbing the sequence (as the DEC VT500 parser and xterm)
 static bool vt_parser_in_sequence(vt_g_t g) {
     return g == VT_G_ESC || g == VT_G_CSI || g == VT_G_CSI_P || g == VT_G_CSI_F ||
-           g == VT_G_ESC_OB || g == VT_G_ESC_CB;
+           g == VT_G_ESC_OB || g == VT_G_ESC_CB || g == VT_G_ESC_SKIP || g == VT_G_CSI_SKIP;
 }
 
 const vt_state_t* vt_parser_put_ch(vt_parser_t *p, vt_char_t ch) {

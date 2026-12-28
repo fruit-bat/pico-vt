@@ -40,6 +40,7 @@ extern "C"
 #define VT_TERM_MODE_INSERT   (1u << 2) // IRM    (4)  insert characters rather than overwrite
 #define VT_TERM_MODE_LNM      (1u << 3) // LNM    (20) LF, VT and FF also do a CR
 #define VT_TERM_MODE_CURSOR   (1u << 4) // DECTCEM (?25) cursor visible (for the renderer)
+#define VT_TERM_MODE_APP_CURSOR (1u << 5) // DECCKM (?1) cursor keys send ESC O rather than ESC [ (for the keyboard)
 #define VT_TERM_MODES_DEFAULT (VT_TERM_MODE_AUTOWRAP | VT_TERM_MODE_CURSOR)
 
 // VT100-derived terminals have a deferred wrap behavior: writing a
